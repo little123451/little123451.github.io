@@ -382,6 +382,18 @@ function handleAction(act, d) {
     case 'open-pen-lab':
       openModal('penlab', { uid: d.uid });
       break;
+    case 'clone': {
+      const custom = d.custom === '1';
+      const sel = el('clone-nature');
+      const opts = custom && sel && sel.value ? { nature: sel.value } : {};
+      const r = L.cloneMon(S, Number(d.dex), opts);
+      toast(r.msg, r.ok ? 'good' : 'bad');
+      if (r.ok) {
+        render();
+        renderModal();
+      }
+      break;
+    }
     case 'pen-to-lab': {
       const r = L.sendMonToLab(S, d.uid, Number(d.slot));
       toast(r.msg, r.ok ? 'good' : 'bad');
@@ -1599,6 +1611,10 @@ function speciesModalHtml(dexId) {
     .map((k) => statRowHtml(k, s.stats?.[k] ?? 0, revealed.has(k)))
     .join('');
   const spend = S.speciesSpend?.[dexId] || { exp: 0, corpse: 0 };
+  const samples = L.samplesOf(S, dexId);
+  const cloneOptions = DEX.natures
+    .map((n) => `<option value="${n.id}">${n.zh}</option>`)
+    .join('');
   return modalShell(
     `${name} <span style="color:var(--muted);font-size:12px">#${String(dexId).padStart(3, '0')}</span>`,
     `<div class="species-card">
@@ -1620,6 +1636,21 @@ function speciesModalHtml(dexId) {
       done
         ? `<p class="flavor">${esc(flavor || '（这条研究笔记还没有留下描述。）')}</p>`
         : `<p class="flavor locked">完成「${name}」的研究后，这里会补上你写下的描述。</p>`
+    }
+    ${
+      done
+        ? `<div class="section-title">克隆</div>
+    <div class="clone-box">
+      <div class="kv"><span class="k">样本</span><span class="v">×${samples}</span></div>
+      <div class="kv"><span class="k">花费</span><span class="v">纯复制 ${L.CLONE_COST_BASE} 份 · 指定性格 ${L.CLONE_COST_CUSTOM} 份</span></div>
+      <div class="clone-actions">
+        <button class="mini" data-act="clone" data-dex="${dexId}" data-custom="0" ${samples < L.CLONE_COST_BASE ? 'disabled' : ''}>纯复制</button>
+        <select id="clone-nature">${cloneOptions}</select>
+        <button class="mini" data-act="clone" data-dex="${dexId}" data-custom="1" ${samples < L.CLONE_COST_CUSTOM ? 'disabled' : ''}>指定性格</button>
+      </div>
+      <div class="hint-line">克隆体不育、体质 0.85、IV 固定 15；可以交单，也可以出售。</div>
+    </div>`
+        : ''
     }
     <div class="section-title">实验日志</div>
     <div class="exp-journal">${expJournalRowsHtml(dexId, 10)}</div>`,
@@ -2009,6 +2040,7 @@ function helpModalHtml() {
         <li><b>养成</b>：栏位中的宝可梦会持续获得经验，喂<b>经验糖果</b>可加速成长；不在栏位也不在实验室的会待在<b>围栏</b>里。围栏顶部用开关在<b>「培育相关」「其它」「畸体」</b>之间切换，一次只显示一段（「畸体」只在存在畸形体时出现）；霸凌致死留下的遗体单独放在底部「遗体」栏。围栏里同种同性达到 4 只后，最弱的那只会被持续霸凌、耐受度下降；移走一只即可停止；<b>百变怪不会被霸凌</b>。</li>
         <li><b>实验室</b>：实验台可以研究宝可梦、推进该物种的研究笔记条目，<b>没有免费的实验</b>。每种实验都有冷却，越深入的实验冷却越久（最长 30 秒）。<b>放进去就取不出来了</b>，只能继续实验，直到耐受度耗尽死亡，或花金币处理；死亡的实验对象会留下遗体，同样占用实验台，必须付费处理才能空出；实验具体影响不会事先显示。已执行过的行为会标“已记录”。每次实验会先播放加载条，结束后只显示实验状态与实验日志，不展示结果文案；手动处理活体会记入日志和损耗。<b>该物种研究 100% 之后不再记录任何实验日志</b>，死亡后的遗体处理也不重复记录。</li>
         <li><b>终末榨取</b>：某个物种研究到 100% 之后，实验就结束了，只剩「终末榨取」——把这只个体一次用尽，它必死，换来若干份<b>样本</b>。耐受越足，留下的样本越多；样本按物种分开记账。</li>
+        <li><b>克隆</b>：完成任意一个物种的研究后，可以用该物种的<b>样本</b>造一只制式个体——<b>不育</b>、体质 0.85、IV 固定 15、Lv.1。纯复制 <b>4 份</b>样本；指定性格 <b>8 份</b>。它值钱的地方是「符合需求」，不是「品相」。入口：研究笔记 → 物种详情。</li>
         <li><b>实验室助手</b>：升到高级研究员之后有助手可用。某个物种的 5 条实验你都亲手做过之后，可以把实验台交给助手自动研究——进度自己涨、耐受自己掉、耗材自己扣。研究跑满它自己会停，但台子还归它管，直到你把遗体处理掉。想自己来就点「打断」。</li>
         <li><b>暂停</b>：切到「研究笔记」时会自动暂停时间，切回其他页面会恢复原来的速度；也可以随时点顶部的暂停键。</li>
         <li><b>耐受度</b>：上限随等级提高（Lv.1 为 100，每级 +2），<b>雄性再乘 1.25</b>；出厂即满，但只有进了实验室才能在界面上看到。繁育、霸凌、实验都会消耗它，归零即死亡：实验室个体留下遗体占位，围栏里被霸凌致死的个体留下遗体等待处理，培育栏里死亡的个体也会留下遗体（需付费处理），其他情况离队。<b>某个物种研究完成后，只剩「终末榨取」与「处理」两项操作。</b></li>

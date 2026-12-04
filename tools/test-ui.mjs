@@ -854,6 +854,21 @@ UI.render();
 check((deathLogUi.expJournal || []).some((e) => e.expId === dlExp.id && !e.survived), '未满研究的死亡仍写入实验日志数据');
 check(!makeEl('#dex-page').innerHTML.includes('实验结束后对象死亡'), '研究笔记页不显示实验日志死亡结语');
 
+// 克隆：研究完成后可用样本生产个体
+const cloneUi = L.newGame(8896);
+cloneUi.research = { 16: 99999 };
+cloneUi.dex = [16];
+cloneUi.samples = { 16: 4 };
+UI.setState(cloneUi);
+UI.render();
+click('open-species', { id: '16' });
+check(makeEl('#modal').innerHTML.includes('克隆') && makeEl('#modal').innerHTML.includes('纯复制'), '物种详情有克隆入口');
+const cloneBefore = cloneUi.mons.length;
+click('clone', { dex: '16', custom: '0' });
+check(cloneUi.mons.length === cloneBefore + 1, '点击克隆生成个体');
+check((cloneUi.samples[16] || 0) === 0, '克隆扣除样本');
+click('close');
+
 // 物种详情实验日志：同一个体同一天的连续记录只显示一次日期
 const dateLogUi = L.newGame(8894);
 dateLogUi.expJournal = [

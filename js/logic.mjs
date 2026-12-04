@@ -1388,6 +1388,48 @@ export function finalExtraction(state, slotIdx) {
   return { ok: true, amount, dexId, name, corpseSlot: r.slot, msg: `处置完成 · 样本已耗尽` };
 }
 
+// ---------- 克隆（制式生产） ----------
+// 样本按物种绑定；纯复制 4 份、指定性格 8 份。克隆体不育、体质 0.85、IV 固定 15。
+// 定位是「省时间」不是「赚钱」：一只换一只刚好打平，定制要两只换一只。
+export const CLONE_COST_BASE = 4;
+export const CLONE_COST_CUSTOM = 8;
+export const CLONE_VIGOR = 0.85;
+
+export const cloneUnlocked = (state) => (state.dex || []).length > 0;
+
+export function cloneCost(state, dexId, opts = {}) {
+  return opts.nature ? CLONE_COST_CUSTOM : CLONE_COST_BASE;
+}
+
+export function canClone(state, dexId, opts = {}) {
+  if (!cloneUnlocked(state)) return { ok: false, msg: '还没有完成任何研究，克隆技术未解锁' };
+  if (!isResearched(state, dexId)) return { ok: false, msg: '该物种还没研究完，样本读不出来' };
+  const cost = cloneCost(state, dexId, opts);
+  if (samplesOf(state, dexId) < cost) return { ok: false, msg: `样本不足（需要 ${cost} 份）` };
+  return { ok: true, cost };
+}
+
+export function cloneMon(state, dexId, opts = {}) {
+  const chk = canClone(state, dexId, opts);
+  if (!chk.ok) return chk;
+  const s = sp(dexId);
+  const natureOk = opts.nature && DEX.natures.some((n) => n.id === opts.nature);
+  const nature = natureOk ? opts.nature : pickOne(state, DEX.natures).id;
+  const ivs = {};
+  for (const k of STAT_KEYS) ivs[k] = 15;
+  addSamples(state, dexId, -chk.cost);
+  const mon = createMon(state, dexId, 1, {
+    nature,
+    ivs,
+    sterile: true,
+    vigor: CLONE_VIGOR,
+    source: `制式 · 从 ${chk.cost} 份${s.zh}样本里长出来的`,
+    origin: 'clone',
+  });
+  state.mons.push(mon);
+  return { ok: true, mon, cost: chk.cost, msg: `克隆完成：一只不育的${s.zh}（Lv.1，样本 −${chk.cost}）` };
+}
+
 // 助手一旦接手，就一直占用这台实验台，直到台子清空（遗体处理掉）
 export function canAssignAssistant(state, slotIdx) {
   const slot = state.lab[slotIdx];

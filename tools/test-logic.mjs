@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import * as L from '../js/logic.mjs';
 import { CONFIG, RANKS, BASE_EXPERIMENTS, EXPERIMENT_TIERS, DEPARTMENTS, BRED_SOURCE, EGG_SOURCES, UPGRADE_INFO, maxTolerance } from '../js/rules.mjs';
 import { serialize, deserialize } from '../js/save.mjs';
-import { initDex, initExperiments, sp, bst } from '../js/data.mjs';
+import { initDex, initExperiments, sp, bst, DEX } from '../js/data.mjs';
 
 const dex = JSON.parse(await readFile(fileURLToPath(new URL('../data/dex.json', import.meta.url)), 'utf8'));
 initDex(dex);
@@ -1677,6 +1677,31 @@ check(canFx.ok, '畸形体不需要研究就能终末榨取', canFx.msg);
 const mutFx = L.finalExtraction(mut, 0);
 check(mutFx.ok && mutFx.amount === CONFIG.mutantSamples, '畸形体只产固定数量样本', `(${mutFx.amount})`);
 check(L.samplesOf(mut, 21) === CONFIG.mutantSamples, '样本记在母方物种名下');
+
+// ---------- 克隆 ----------
+const cloneS = L.newGame(4500);
+const cloneSeed = L.createMon(cloneS, 16, 60, { gender: 'm' });
+cloneS.mons = [cloneSeed];
+check(L.canClone(cloneS, 16).ok === false, '未研究时不能克隆');
+cloneS.research = { 16: 99999 };
+cloneS.dex = [16];
+cloneS.samples = { 16: 3 };
+check(L.canClone(cloneS, 16).ok === false, '样本不足时不能克隆');
+cloneS.samples[16] = 4;
+const clone1 = L.cloneMon(cloneS, 16);
+check(clone1.ok, '样本足够时可以克隆', clone1.msg);
+check(cloneS.samples[16] === 0, '纯复制扣 4 份样本');
+check(clone1.mon.sterile === true, '克隆体不育');
+check(clone1.mon.vigor === L.CLONE_VIGOR, '克隆体体质 0.85');
+check(Object.values(clone1.mon.ivs).every((v) => v === 15), '克隆体 IV 固定 15');
+check(L.sellPrice(clone1.mon) > 0, '克隆体可以出售');
+check(L.deliverableMons(cloneS, { kind: 'any', minLevel: 1 }).some((m) => m.uid === clone1.mon.uid), '克隆体可以交单');
+const chosenNature = DEX.natures[2].id;
+cloneS.samples[16] = 8;
+const clone2 = L.cloneMon(cloneS, 16, { nature: chosenNature });
+check(clone2.ok && clone2.mon.nature === chosenNature, '指定性格克隆生效');
+check(cloneS.samples[16] === 0, '指定性格扣 8 份样本');
+check(L.canClone(cloneS, 16).ok === false, '样本用完后不能再克隆');
 
 console.log(`\n${failures === 0 ? '全部通过 ✓' : `${failures} 项失败 ✗`}`);
 process.exit(failures ? 1 : 0);
